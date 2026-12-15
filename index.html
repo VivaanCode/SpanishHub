@@ -112,6 +112,24 @@
         
         .logo i { color: var(--primary); font-size: 1.5rem; }
 
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .course-link {
+            color: var(--text-main);
+            font-size: 0.875rem;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .course-link:hover { text-decoration: underline; }
+
+        [hidden] { display: none !important; }
+
         .settings-btn {
             background: var(--surface);
             color: var(--text-main);
@@ -674,11 +692,14 @@
 
     <header>
         <div class="logo">
-            <i class="ph-fill ph-books"></i> Spanish 1 Hub
+            <i class="ph-fill ph-books"></i> <span id="courseName">Spanish 1 Hub</span>
         </div>
-        <button class="settings-btn" id="openSettingsBtn" title="Preferences">
-            <i class="ph-bold ph-gear"></i>
-        </button>
+        <div class="header-actions">
+            <a href="?course=2" class="course-link" id="courseLink">Spanish 2 <span aria-hidden="true">↗</span></a>
+            <button class="settings-btn" id="openSettingsBtn" title="Preferences">
+                <i class="ph-bold ph-gear"></i>
+            </button>
+        </div>
     </header>
 
     <main>
@@ -712,7 +733,7 @@
                     </div>
                 </div>
 
-                <a href="https://docs.google.com/spreadsheets/d/1yHiUm-jIy4uflBeEDBCLrar2J8ZFGx1ck3oN0bktnX8/edit?usp=sharing" target="_blank" class="action-card">
+                <a href="https://docs.google.com/spreadsheets/d/1yHiUm-jIy4uflBeEDBCLrar2J8ZFGx1ck3oN0bktnX8/edit?usp=sharing" target="_blank" class="action-card" data-spanish-one>
                     <div class="card-icon"><i class="ph-fill ph-table"></i></div>
                     <div class="card-content">
                         <h2>Master Vocab Sheet</h2>
@@ -720,7 +741,7 @@
                     </div>
                 </a>
 
-                <a href="/cultura" class="action-card">
+                <a href="/cultura" class="action-card" data-spanish-one>
                     <div class="card-icon"><i class="ph-fill ph-bank"></i></div>
                     <div class="card-content">
                         <h2>Semester 1 Cultura</h2>
@@ -733,6 +754,14 @@
                     <div class="card-content">
                         <h2>Semester 2 Cultura</h2>
                         <p>Explore the cultural notes and traditions from the second semester.</p>
+                    </div>
+                </a>
+
+                <a href="https://quizlet.com/_kna699" class="action-card" id="spanishTwoSource" hidden>
+                    <div class="card-icon"><i class="ph-fill ph-book-open"></i></div>
+                    <div class="card-content">
+                        <h2>Semester 1 Final Review</h2>
+                        <p>Open Sra. Brevnov’s original study set on Quizlet.</p>
                     </div>
                 </a>
             </div>
@@ -803,7 +832,7 @@
 
             <div class="quiz-container">
                 <div class="quiz-prompt-card">
-                    <div class="prompt-label">Translate to Spanish</div>
+                    <div class="prompt-label" id="quizPromptLabel">Translate to Spanish</div>
                     <div class="prompt-word" id="quizWord">English Word</div>
                     
                     <div class="input-wrapper">
@@ -841,7 +870,7 @@
 
             <div class="quiz-container">
                 <div class="quiz-prompt-card">
-                    <div class="prompt-label">Select the correct translation</div>
+                    <div class="prompt-label" id="mcqPromptLabel">Select the correct translation</div>
                     <div class="prompt-word" id="mcqWord">English Word</div>
                     
                     <div class="mcq-options" id="mcqOptions">
@@ -871,9 +900,14 @@
                 </label>
             </div>
 
-            <div class="preset-group">
+            <div class="preset-group" id="semesterPresets">
                 <button class="btn btn-secondary" onclick="app.applyPreset('sem1')">Semester 1</button>
                 <button class="btn btn-secondary" onclick="app.applyPreset('sem2')">Semester 2</button>
+            </div>
+
+            <div class="preset-group" id="topicPresets" hidden>
+                <button class="btn btn-secondary" onclick="app.applyPreset('all')">All Topics</button>
+                <button class="btn btn-secondary" onclick="app.applyPreset('none')">Clear Selection</button>
             </div>
             
             <div class="unit-list" id="unitCheckboxes">
@@ -886,8 +920,11 @@
     </div>
 
     <script>
+        const isSpanishTwo = new URLSearchParams(window.location.search).get('course') === '2';
+
         const app = {
             allData: {},
+            selectedVocab: [],
             currentVocab: [],
             flashcardsShowEnglish: true,
             units: [
@@ -906,11 +943,23 @@
             secondsElapsed: 0,
             
             async init() {
+                if (isSpanishTwo) {
+                    document.title = 'Spanish 2 Practice Hub';
+                    document.getElementById('courseName').textContent = 'Spanish 2 Hub';
+                    const courseLink = document.getElementById('courseLink');
+                    courseLink.href = './';
+                    courseLink.textContent = 'Spanish 1';
+                    document.querySelectorAll('[data-spanish-one]').forEach(card => card.hidden = true);
+                    document.getElementById('spanishTwoSource').hidden = false;
+                    document.getElementById('semesterPresets').hidden = true;
+                    document.getElementById('topicPresets').hidden = false;
+                    document.getElementById('quizPromptLabel').textContent = 'Answer in Spanish';
+                    document.getElementById('mcqPromptLabel').textContent = 'Select the correct answer';
+                }
                 this.bindEvents();
                 this.loadThemePreference();
-                this.renderSettings();
                 await this.fetchData();
-                this.checkFirstLaunch();
+                if (!isSpanishTwo) this.checkFirstLaunch();
             },
 
             bindEvents() {
@@ -961,9 +1010,10 @@
 
             async fetchData() {
                 try {
-                    const res = await fetch('./spanish_1_words.json');
+                    const res = await fetch(isSpanishTwo ? './spanish_2_words.json' : './spanish_1_words.json');
                     if(!res.ok) throw new Error("Fetch failed");
                     this.allData = await res.json();
+                    this.renderSettings();
                     this.updateVocabList();
                 } catch (error) {
                     document.getElementById('vocabCountDisplay').innerHTML = "<i class='ph-bold ph-warning-circle'></i> Local server required to load words.";
@@ -974,10 +1024,11 @@
             renderSettings() {
                 const container = document.getElementById('unitCheckboxes');
                 container.innerHTML = '';
-                this.units.forEach(unit => {
+                const units = isSpanishTwo ? Object.keys(this.allData) : this.units;
+                units.forEach(unit => {
                     const label = document.createElement('label');
                     label.className = 'custom-checkbox';
-                    const isChecked = this.defaultUnits.includes(unit) ? 'checked' : '';
+                    const isChecked = isSpanishTwo || this.defaultUnits.includes(unit) ? 'checked' : '';
                     label.innerHTML = `
                         <input type="checkbox" value="${unit}" class="unit-cb" ${isChecked}> 
                         <span>${unit}</span>
@@ -999,7 +1050,9 @@
                 const checkboxes = document.querySelectorAll('.unit-cb');
                 checkboxes.forEach(cb => {
                     const unit = cb.value;
-                    if (type === 'sem1') {
+                    if (type === 'all' || type === 'none') {
+                        cb.checked = type === 'all';
+                    } else if (type === 'sem1') {
                         cb.checked = ["Unidad Preliminar", "Unidad 1", "Unidad 2", "Unidad 3"].includes(unit);
                     } else if (type === 'sem2') {
                         cb.checked = ["Unidad 4", "Unidad 5", "Unidad 6"].includes(unit);
@@ -1010,19 +1063,19 @@
             updateVocabList() {
                 if(Object.keys(this.allData).length === 0) return;
                 
-                this.currentVocab = [];
                 const checkboxes = document.querySelectorAll('.unit-cb:checked');
                 const selected = Array.from(checkboxes).map(cb => cb.value);
+                this.selectedVocab = selected.flatMap(unit => this.allData[unit] || []);
+                if (isSpanishTwo) {
+                    const uniqueCards = new Map(this.selectedVocab.map(card => [JSON.stringify(card), card]));
+                    this.selectedVocab = [...uniqueCards.values()];
+                }
 
-                selected.forEach(unit => {
-                    if (this.allData[unit]) {
-                        this.currentVocab = this.currentVocab.concat(this.allData[unit]);
-                    }
-                });
-
+                const scope = isSpanishTwo ? 'topics' : 'units';
+                const material = isSpanishTwo ? 'study cards' : 'active words';
                 const countText = selected.length === 0 
-                    ? "<i class='ph-bold ph-warning-circle'></i> Select units in settings to begin."
-                    : `<i class='ph-bold ph-check-circle'></i> ${this.currentVocab.length} active words from ${selected.length} unit(s)`;
+                    ? `<i class='ph-bold ph-warning-circle'></i> Select ${scope} in settings to begin.`
+                    : `<i class='ph-bold ph-check-circle'></i> ${this.selectedVocab.length} ${material} · ${selected.length} ${scope}`;
                 
                 document.getElementById('vocabCountDisplay').innerHTML = countText;
             },
@@ -1059,23 +1112,43 @@
                 return { base: text.trim(), hint: '' };
             },
 
-            startMode(mode) {
-                this.mode = mode;
+            normalizeAnswer(text) {
+                return text.normalize('NFC').toLowerCase().trim()
+                    .replace(/^[¡¿]+|[.!?]+$/g, '').replace(/\s+/g, ' ');
+            },
 
-                if (this.currentVocab.length === 0) {
-                    alert("Please select at least one unit in your Preferences.");
+            answersFor(item) {
+                return [item.spanish, this.parseWord(item.spanish).base, ...(item.answers || [])]
+                    .map(answer => this.normalizeAnswer(answer));
+            },
+
+            matchingAnswers(item) {
+                return new Set(this.currentVocab
+                    .filter(card => this.normalizeAnswer(card.english) === this.normalizeAnswer(item.english))
+                    .concat(item)
+                    .flatMap(card => this.answersFor(card)));
+            },
+
+            startMode(mode) {
+                const vocab = mode === 'flashcards'
+                    ? [...this.selectedVocab]
+                    : this.selectedVocab.filter(card => !card.reviewOnly);
+
+                if (vocab.length === 0) {
+                    alert(`Please select at least one ${isSpanishTwo ? 'topic' : 'unit'} in your Preferences.`);
                     this.openSettings();
                     return;
                 }
                 
                 // For MCQ, make sure we have at least 4 words
-                if (mode === 'mcq' && this.currentVocab.length < 4) {
+                if (mode === 'mcq' && vocab.length < 4) {
                     alert("You need at least 4 active words selected to play Multiple Choice.");
                     this.openSettings();
                     return;
                 }
 
-                this.shuffle(this.currentVocab);
+                this.mode = mode;
+                this.currentVocab = this.shuffle(vocab);
                 this.currentIndex = 0;
 
                 if (mode === 'flashcards') {
@@ -1221,7 +1294,8 @@
             checkQuiz() {
                 const inputEl = document.getElementById('quizInput');
                 const userVal = inputEl.value.trim();
-                const correctValRaw = this.currentVocab[this.currentIndex].spanish;
+                const item = this.currentVocab[this.currentIndex];
+                const correctValRaw = item.spanish;
                 const parsedCorrect = this.parseWord(correctValRaw);
                 
                 if (userVal === '') return;
@@ -1229,7 +1303,10 @@
                 inputEl.disabled = true;
                 const fb = document.getElementById('quizFeedback');
 
-                if (userVal === parsedCorrect.base) {
+                const isCorrect = isSpanishTwo
+                    ? this.matchingAnswers(item).has(this.normalizeAnswer(userVal))
+                    : userVal === parsedCorrect.base;
+                if (isCorrect) {
                     this.quizCorrect++;
                     fb.innerHTML = "<i class='ph-bold ph-check-circle'></i> ¡Excelente! That's perfectly correct.";
                     fb.className = "feedback-banner correct";
@@ -1260,9 +1337,19 @@
                 document.getElementById('mcqWord').innerText = item.english;
                 
                 // Get 3 random wrong answers
-                let distractors = [];
+                const distractors = [];
                 let attempts = 0;
-                while(distractors.length < 3 && attempts < 100) {
+                if (isSpanishTwo) {
+                    const usedAnswers = this.matchingAnswers(item);
+                    for (const candidate of this.shuffle([...this.currentVocab])) {
+                        const answers = this.answersFor(candidate);
+                        if (answers.some(answer => usedAnswers.has(answer))) continue;
+                        distractors.push(candidate.spanish);
+                        answers.forEach(answer => usedAnswers.add(answer));
+                        if (distractors.length === 3) break;
+                    }
+                }
+                while(!isSpanishTwo && distractors.length < 3 && attempts < 100) {
                     let randItem = this.currentVocab[Math.floor(Math.random() * this.currentVocab.length)];
                     if(randItem.spanish !== item.spanish && !distractors.includes(randItem.spanish)) {
                         distractors.push(randItem.spanish);
